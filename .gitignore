@@ -1,0 +1,41 @@
+# secrets / env
+.env
+.env.*
+!.env.example
+# runtime data (never commit interview material, DB files, model caches)
+data/
+.devdata/
+.tools/
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.sql.gz
+backups/
+models/
+!backend/app/models/
+.cache/
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+# node
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+# media / outputs
+*.mp4
+*.mov
+*.webm
+*.wav
+*.zip
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
