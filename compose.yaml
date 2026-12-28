@@ -1,0 +1,81 @@
+# Single-server deployment: db + migrate + api + worker + web. Not verified on the production server yet
+# (Phase 0). Secrets come from .env next to this file (never committed).
+name: studyspace-content-studio
+
+x-app: &app
+  build:
+    context: ./backend
+  env_file: .env
+  environment:
+    APP_ENV: production
+    DATABASE_URL: postgresql+psycopg://studio:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/studio
+    STORAGE_ROOT: /data
+  volumes:
+    - storage:/data
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: studio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: studio
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studio -d studio"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1g }
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1g }
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker.main"]
+    volumes:
+      - storage:/data
+      - models:/models          # Whisper model cache (not in Git, not in the image)
+    stop_grace_period: 30s
+    deploy:
+      resources:                # keep the existing services on this host responsive; tune after measuring
+        limits: { cpus: "2.0", memory: 4g }
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"   # loopback only: the existing HTTPS reverse proxy forwards here
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  storage:
+  models:
